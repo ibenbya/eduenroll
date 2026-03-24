@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: registrations
+    // Fields:
+    //   - firstName: string (1-100 chars)
+    //   - lastName: string (1-100 chars)
+    //   - birthDate: string (ISO date)
+    //   - gender: string (Male/Female/Other)
+    //   - address: string (1-500 chars)
+    //   - parentPhone: string (1-20 chars)
+    //   - cycle: string (Maternelle/Primaire/Collège/Lycée)
+    //   - status: string (En attente/Validée)
+    //   - createdAt: timestamp
+    //   - documentUrl: string (optional, URL)
+    //
+    // Collection: users
+    // Fields:
+    //   - email: string
+    //   - role: string (admin/user)
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "som3a.benstar@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidRegistration(data) {
+      return data.firstName is string && data.firstName.size() > 0 && data.firstName.size() <= 100 &&
+             data.lastName is string && data.lastName.size() > 0 && data.lastName.size() <= 100 &&
+             data.birthDate is string &&
+             data.gender in ['Male', 'Female', 'Other'] &&
+             data.address is string && data.address.size() > 0 && data.address.size() <= 500 &&
+             data.parentPhone is string && data.parentPhone.size() > 0 && data.parentPhone.size() <= 20 &&
+             data.cycle in ['Maternelle', 'Primaire', 'Collège', 'Lycée'] &&
+             data.status in ['En attente', 'Validée'];
+    }
+
+    match /registrations/{registrationId} {
+      // Public can create registrations
+      allow create: if isValidRegistration(request.resource.data) && 
+                      request.resource.data.status == 'En attente';
+      
+      // Only admins can read, update or delete registrations
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      allow write: if isAdmin();
+    }
+  }
+}
